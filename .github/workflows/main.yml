@@ -1,0 +1,11 @@
+name: Build Packages
+
+on:
+  workflow_dispatch:
+    
+jobs:
+  placeholder:
+    runs-on: ubuntu-latest
+    if: false        # 永远不会执行
+    steps:
+      - run: echo "placeholder"

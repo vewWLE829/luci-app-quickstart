@@ -2,10 +2,62 @@ name: Build Packages
 
 on:
   workflow_dispatch:
-    
+
 jobs:
-  placeholder:
+  build:
+    name: Build ${{ matrix.arch }}-${{ matrix.sdk }}
     runs-on: ubuntu-latest
-    if: false        # 永远不会执行
+
+    strategy:
+      fail-fast: false
+      matrix:
+        arch:
+          - x86_64               # x86 64位，软路由（如 PC、N100 等）
+          # - aarch64_cortex-a53   # ARM 64位，NanoPi R2S（RK3328）
+          # - mipsel_24kc          # MIPS 小端，极路由B70 / 新三路由（MT7621）
+        sdk:
+          - openwrt-25.12
+        packageName:
+          - luci-app-quickstart
+
     steps:
-      - run: echo "placeholder"
+      # Step 1：检出当前仓库代码
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # Step 2：构建 OpenWrt 软件包
+      - name: Build packages
+        uses: sbwml/openwrt-gh-action-sdk@go1.25
+        env:
+          ARCH: ${{ matrix.arch }}-${{ matrix.sdk }}
+          FEEDNAME: packages_ci
+          PACKAGES: ${{ matrix.packageName }}
+          NO_REFRESH_CHECK: true
+
+      # Step 3：将构建产物上传为 GitHub Actions Artifact
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.packageName }}-${{ matrix.sdk }}-${{ matrix.arch }}
+          path: |
+            bin/packages/${{ matrix.arch }}/packages_ci/*.apk
+            bin/packages/${{ matrix.arch }}/packages_ci/*.ipk
+
+      # Step 4：将构建产物打包为 .tar.gz
+      - name: Create release archive
+        run: |
+          tar -zcvf ${{ matrix.packageName }}-${{ matrix.sdk }}-${{ matrix.arch }}.tar.gz \
+            -C bin/packages/${{ matrix.arch }}/ packages_ci
+
+      # Step 5：上传到 GitHub Release
+      - name: Upload to release
+        uses: ncipollo/release-action@v1
+        with:
+          name: ${{ matrix.packageName }}
+          tag: latest
+          token: ${{ secrets.GITHUB_TOKEN }}
+          allowUpdates: true
+          replacesArtifacts: true
+          prerelease: false
+          artifacts: "${{ matrix.packageName }}-${{ matrix.sdk }}-${{ matrix.arch }}.tar.gz"
